@@ -44,6 +44,8 @@ Start with plain `scrape`. Turn on `jsRendering` only when the page comes back e
 
 ## Scrape
 
+`scrape` calls the [Unlocker API](https://datafuel.ai/scraping/unlocker) for one URL:
+
 ```ts
 import { DataFuel, Blocked } from "@datafuel/sdk";
 
@@ -97,7 +99,7 @@ The older form, one object keyed by action (`{ click: "#more" }`), still works, 
 
 ## AI after the scrape
 
-Point the page at an LLM with your own key and get structured data back:
+Point the page at an LLM with your own key and get structured data back ([LLM-ready extraction](https://datafuel.ai/use-cases/llm-ready-extraction)):
 
 ```ts
 const res = await df.scrape(url, {
@@ -114,6 +116,8 @@ res.data; // { name: "...", price: ... }
 Works on `scrape` and on URL jobs. Crawls reject it; the SDK says so before sending. `provider` is required. `model` is optional: leave it out for the provider's default, or pick one of the models `df.aiProviders()` lists; any other value is rejected with `InvalidAttributes`.
 
 ## Crawl
+
+The [Crawl API](https://datafuel.ai/scraping/crawl) follows links from a start URL and scrapes the pages it finds:
 
 ```ts
 const id = await df.startCrawl("https://example.com/docs", {
@@ -157,6 +161,8 @@ for (const task of results.tasks) {
 `runJob` and `jobResults` return every task, fetching as many result pages as it takes. For a large job, read it a page at a time with `jobResultsPage(id, { cursor, limit })` (default 50, max 100) and pass `nextCursor` back until it is absent.
 
 ## Ask and search
+
+`ask` calls the [LLM Scraper API](https://datafuel.ai/scraping/llm-scraper): what ChatGPT, Gemini, Perplexity and the other engines answer to a prompt. `search` calls the [Search API](https://datafuel.ai/scraping/serp): Google results as structured JSON.
 
 ```ts
 import type { SearchData } from "@datafuel/sdk";
@@ -215,6 +221,8 @@ const { deliveries } = await df.listWebhookDeliveries({
 
 ## Map
 
+The [Map API](https://datafuel.ai/scraping/map) lists the URLs of a site without scraping them:
+
 ```ts
 const site = await df.map("https://example.com", { search: "blog", limit: 500 });
 for (const link of site.links) console.log(link.url);
@@ -240,7 +248,7 @@ const credits = await df.balance();
 const { plan_balance, payg_balance } = await df.balanceSplit();
 ```
 
-`balance` is what you can spend. It is made of plan credits and pay-as-you-go credits. Plan credits are spent first; unused ones roll over when the plan renews and expire if it is not renewed. Pay-as-you-go credits come from one-time credit packs (a `purchase` transaction), are spent after plan credits and never expire. Each transaction's `plan_amount` is the part of `amount` that moved plan credits.
+`balance` is what you can spend. It is made of plan credits and pay-as-you-go credits. Plan credits are spent first; unused ones roll over when the plan renews and expire if it is not renewed. Pay-as-you-go credits come from one-time credit packs (a `purchase` transaction), are spent after plan credits and never expire. Each transaction's `plan_amount` is the part of `amount` that moved plan credits. Plans, packs and the credit cost of each call: [pricing](https://datafuel.ai/pricing).
 
 ## Config and health
 
@@ -305,11 +313,19 @@ Keep `timeoutMs` generous: `scrape` waits until the page is ready, which can tak
 
 If you pass your own `fetch`, leave redirects off. fetch keeps custom headers across a redirect, so a redirect to another host would carry your `X-API-Key` to it. This SDK sends `redirect: "manual"`.
 
-Guides and the full API reference: https://docs.datafuel.ai
-
 ## MCP
 
 To use DataFuel from Claude Code, Cursor, VS Code and other MCP clients instead of from code, run `npx -y @datafuel/mcp init`. See [@datafuel/mcp](https://www.npmjs.com/package/@datafuel/mcp).
+
+## Links
+
+- [DataFuel](https://datafuel.ai): scraping APIs and proxy networks
+- [Documentation](https://docs.datafuel.ai): guides and the full API reference
+- [Pricing](https://datafuel.ai/pricing)
+- [Dashboard](https://dashboard.datafuel.ai): API keys, usage and credits
+- [Changelog](https://datafuel.ai/changelog)
+- [Use cases](https://datafuel.ai/use-cases), e.g. [AI training data and RAG](https://datafuel.ai/use-cases/ai-training-data-rag) and [price monitoring](https://datafuel.ai/use-cases/price-monitoring)
+- [Blog](https://datafuel.ai/blog), e.g. [website to Markdown for LLMs](https://datafuel.ai/blog/website-to-markdown-for-llms)
 
 ## License
 
