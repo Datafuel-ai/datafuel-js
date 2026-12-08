@@ -128,7 +128,17 @@ Clients that speak streamable HTTP should connect to the URL directly with an `X
 
 ## Manual setup
 
-To configure a client by hand, or one this tool does not know, see the [AI agents and MCP guide](https://docs.datafuel.ai/scraping-api/mcp). Guides and the full API reference: https://docs.datafuel.ai
+To configure a client by hand, or one this tool does not know, see the [AI agents and MCP guide](https://docs.datafuel.ai/scraping-api/mcp).
+
+## Links
+
+- [DataFuel](https://datafuel.ai): scraping APIs and proxy networks
+- [Documentation](https://docs.datafuel.ai): guides and the full API reference
+- [Pricing](https://datafuel.ai/pricing)
+- [Dashboard](https://dashboard.datafuel.ai): API keys, usage and credits
+- [Changelog](https://datafuel.ai/changelog)
+- [Use case: AI agents that browse](https://datafuel.ai/use-cases/ai-agents-that-browse)
+- [@datafuel/sdk](https://www.npmjs.com/package/@datafuel/sdk): the same API from TypeScript code
 
 ## License
 

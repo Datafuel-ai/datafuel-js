@@ -2,6 +2,8 @@
 
 JavaScript packages for the [DataFuel](https://datafuel.ai) scraping API.
 
+Website: [datafuel.ai](https://datafuel.ai) · [Docs](https://docs.datafuel.ai) · [Pricing](https://datafuel.ai/pricing) · [Changelog](https://datafuel.ai/changelog)
+
 | Package                         | What it is                                                         | Install                     |
 | ------------------------------- | ------------------------------------------------------------------ | --------------------------- |
 | [`@datafuel/sdk`](packages/sdk) | TypeScript client for the API. No runtime dependencies.            | `npm install @datafuel/sdk` |
