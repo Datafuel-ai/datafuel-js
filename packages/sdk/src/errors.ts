@@ -35,6 +35,7 @@ export type ErrorCode =
   | "INVALID_ATTRIBUTES"
   | "MISSING_TARGET"
   | "UNSUPPORTED_TASK_TYPE"
+  /** @deprecated The API no longer returns it: a job takes 1 to 10,000 targets. */
   | "JOB_REQUIRES_MULTIPLE_TARGETS"
   | "JOB_TOO_MANY_TARGETS"
   | "RESULT_EXPIRED"

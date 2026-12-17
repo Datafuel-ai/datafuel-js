@@ -398,9 +398,10 @@ export class DataFuel {
   // --- jobs --------------------------------------------------------------
 
   /**
-   * Queue a batch of known URLs and return the job id.
+   * Queue 1 to 10,000 known URLs and return the job id.
    *
    * Cheaper and more predictable than a crawl when you already have the URLs.
+   * A one-URL job with a `webhook` delivers a single page by webhook.
    * `sequential` runs them one after the other; the default runs them
    * concurrently, bounded by the account's concurrency limit.
    */

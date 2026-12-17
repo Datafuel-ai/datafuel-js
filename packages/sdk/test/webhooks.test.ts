@@ -184,6 +184,21 @@ describe("webhooks", () => {
     }
   });
 
+  it("sends a one-target job with its webhook", async () => {
+    const api = new Recorder({ id: "j1" });
+    const df = client(api);
+    expect(await df.createJob(["https://a.io"], { webhook: hook })).toBe("j1");
+    await df.createAskJob(["a"], { engine: "openai", webhook: hook });
+    await df.createSearchJob(["a"], { webhook: hook });
+    const [scrape, ask, search] = api.bodies() as Record<string, Record<string, unknown>>[];
+    expect(scrape!.attributes!.urls).toEqual(["https://a.io"]);
+    expect(ask!.attributes!.prompts).toEqual(["a"]);
+    expect(search!.attributes!.queries).toEqual(["a"]);
+    for (const body of api.bodies()) {
+      expect((body as Record<string, unknown>).webhook).toEqual(hook);
+    }
+  });
+
   it("keeps webhook_url on a job status", async () => {
     const api = new Recorder({ status: "completed", webhook_url: "https://hooks.test/df" });
     expect((await client(api).getJob("j1")).webhook_url).toBe("https://hooks.test/df");

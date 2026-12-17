@@ -156,7 +156,7 @@ for (const task of results.tasks) {
 }
 ```
 
-`sequential: true` runs the URLs one after the other; the default runs them concurrently, bounded by your account's concurrency limit. `runAskJob(prompts, { engine })` and `runSearchJob(queries)` do the same for a batch of prompts or Google searches. A job needs at least two targets and takes at most 10,000.
+`sequential: true` runs the URLs one after the other; the default runs them concurrently, bounded by your account's concurrency limit. `runAskJob(prompts, { engine })` and `runSearchJob(queries)` do the same for a batch of prompts or Google searches. A job takes 1 to 10,000 targets; an empty list throws `APIError` with code `MISSING_TARGET`.
 
 `runJob` and `jobResults` return every task, fetching as many result pages as it takes. For a large job, read it a page at a time with `jobResultsPage(id, { cursor, limit })` (default 50, max 100) and pass `nextCursor` back until it is absent.
 
@@ -202,6 +202,8 @@ const id = await df.createJob(urls, {
 });
 const { secret } = await df.webhookSecret(); // verify deliveries with any Standard Webhooks library
 ```
+
+`scrape` takes no webhook. To get one page this way, send it as a one-URL job: `createJob([url], { webhook })`.
 
 To receive every job or crawl event, create an account endpoint. Its own secret is returned only on create and by `rotateWebhookEndpointSecret`, so store it:
 
