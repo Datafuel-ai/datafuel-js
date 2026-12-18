@@ -300,7 +300,7 @@ export interface SearchData {
   /** Result pages returned, merged into `organic`. */
   page?: number;
   total_pages?: number;
-  /** Desktop only. */
+  /** Desktop, and iPads without `resolveUrl`. */
   total_results?: number;
   ai_overview?: AIOverview;
   organic?: OrganicResult[];

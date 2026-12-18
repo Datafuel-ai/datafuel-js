@@ -476,8 +476,17 @@ export interface SearchOptions {
   categoryId?: string;
   /** `google_maps_reviews` and `google_maps_photos`: from the previous page. */
   nextPageToken?: string;
-  /** Default desktop. Mobile results carry no `total_results`. */
-  device?: "desktop" | "mobile";
+  /**
+   * Default desktop. Phones, Android tablets and iPads with `resolveUrl` get no
+   * `total_results`.
+   */
+  device?: "desktop" | "mobile" | "tablet";
+  /**
+   * With `device` mobile or tablet, default android. `ios` is an iPhone or an
+   * iPad; an iPad gets the desktop results, or the phone ones with
+   * `resolveUrl`. Ignored on desktop.
+   */
+  os?: "android" | "ios";
   /** Also return Google's AI overview. Default false. */
   aiOverview?: boolean;
   resolveUrl?: boolean;
@@ -527,6 +536,7 @@ export function searchAttributes(
     ["categoryId", "category_id"],
     ["nextPageToken", "next_page_token"],
     ["device", "device"],
+    ["os", "os"],
     ["proxyCountry", "proxy_country"],
     ["format", "result_format"],
   ];

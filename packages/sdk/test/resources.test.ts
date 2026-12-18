@@ -170,6 +170,17 @@ describe("search", () => {
     expect(res.data).toEqual({ organic_results: [] });
   });
 
+  it("sends device tablet with its os on searches and search jobs", async () => {
+    const api = new Recorder({ id: "job-s" });
+    const id = await client(api).createSearchJob(["a"], { device: "tablet", os: "ios" });
+    expect(id).toBe("job-s");
+    expect(api.body.attributes).toEqual({ queries: ["a"], device: "tablet", os: "ios" });
+
+    const search = new Recorder(completed({ organic: [] }));
+    await client(search).search("q", { device: "tablet", os: "android" });
+    expect(search.body.attributes).toEqual({ query: "q", device: "tablet", os: "android" });
+  });
+
   it("runs a search job over queries", async () => {
     const api = new Router({
       "POST /job": [{ id: "job-s" }],
