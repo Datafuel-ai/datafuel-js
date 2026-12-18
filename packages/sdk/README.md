@@ -156,7 +156,7 @@ for (const task of results.tasks) {
 }
 ```
 
-`sequential: true` runs the URLs one after the other; the default runs them concurrently, bounded by your account's concurrency limit. `runAskJob(prompts, { engine })` and `runSearchJob(queries)` do the same for a batch of prompts or Google searches. A job needs at least two targets and takes at most 10,000.
+`sequential: true` runs the URLs one after the other; the default runs them concurrently, bounded by your account's concurrency limit. `runAskJob(prompts, { engine })` and `runSearchJob(queries)` do the same for a batch of prompts or Google searches. A job takes 1 to 10,000 targets; an empty list throws `APIError` with code `MISSING_TARGET`.
 
 `runJob` and `jobResults` return every task, fetching as many result pages as it takes. For a large job, read it a page at a time with `jobResultsPage(id, { cursor, limit })` (default 50, max 100) and pass `nextCursor` back until it is absent.
 
@@ -186,11 +186,29 @@ console.log(results.organic?.length, results.ai_overview?.text);
 
 An answer's `data` is an object with the answer in `text` plus engine-specific fields (`citations` on `duck_ai`); `answer.text` returns it as JSON. `answer.engine` names the engine the task asked for. `model` is accepted with `duck_ai` only (`gpt-6-luna`, `gpt-5.4-mini`, `claude-haiku-4-5`, `mistral-small-2603`, `tinfoil/gpt-oss-120b`, `tinfoil/gemma4-31b`); other engines answer 400. On `duck_ai`, `websearch` only affects the `tinfoil/*` models; other `duck_ai` models ignore it. `followUp` works on `openai` and `perplexity` only: on other engines the task fails and is refunded.
 
-`page` is the number of result pages to return, merged into one `organic` list with running positions; the other sections come from page 1. It is capped at 10, costs 10 credits per page, and pages Google does not serve are refunded; `data.page` says how many came back. `search` also takes `location` (or `uule`, or `lat`/`lon` with `radius`), `googleDomain`, `tbs`, `safe`, `cr`, `lr`, `nfpr` and `filter`. Set `device: "mobile"` for mobile results (default `"desktop"`; mobile has no `total_results`) and `aiOverview: true` to also get Google's AI overview in `data.ai_overview` (default false). Searches leave through DataFuel's own pool: pick the market with `country` and `language`; `proxyCountry` is accepted but not used yet.
+`page` is the number of result pages to return, merged into one `organic` list with running positions; the other sections come from page 1. It is capped at 10, costs 10 credits per page, and pages Google does not serve are refunded; `data.page` says how many came back. `search` also takes `location` (or `uule`, or `lat`/`lon` with `radius`), `googleDomain`, `tbs`, `safe`, `cr`, `lr`, `nfpr` and `filter`. Set `device` to `"mobile"` or `"tablet"` for the results Google shows there (default `"desktop"`), with `os: "ios"` for an iPhone or iPad (default `"android"`); phones, Android tablets and iPads with `resolveUrl` get no `total_results`. Set `aiOverview: true` to also get Google's AI overview in `data.ai_overview` (default false). Searches leave through DataFuel's own pool: pick the market with `country` and `language`; `proxyCountry` is accepted but not used yet.
 
 `start` is the result offset of the first page, a multiple of 10 up to 90 (`start: 10, page: 1` is page 2 only); pages from separate requests can repeat or miss results, so use `page` alone for one consistent list. `resolveUrl: true` resolves Google's `/goto` links to their targets (a few seconds more); without it most results carry only `redirect`.
 
 `df.searchProduct(url, { country: "us" })` reads one Google Shopping product page (`engine: "google_shopping"`): offers, rating, reviews, specifications, variants. `url` is a `/search` link with `ibp=oshop` and `prds`, e.g. from `product_grids`. For a batch, `createSearchJob([], { engine: "google_shopping", urls })`.
+
+`engine: "google_maps"` searches Google Maps: `data.places` holds up to 20 places, `start: 20` gives the next ones. Centre the search with `location` or `lat`/`lon` (otherwise it centres on the capital of `country`) and filter with `zoom`, `minRating`, `openState`, `openOnDay` + `openAtHour` and `minPrice` / `maxPrice`. An empty query with `dataId`, `placeId` or `ludocid` returns that one place in `data.place`. `google_maps_reviews` and `google_maps_photos` take one of those ids and return `reviews` (`sortBy`, `topicId`, `num`, or a query to search inside them) or `photos` (`categoryId`); pass `data.next_page_token` back as `nextPageToken` for the next page.
+
+```ts
+import type { MapsData, MapsReviewsData } from "@datafuel/sdk";
+
+const maps = await df.search("coffee", { engine: "google_maps", location: "Austin, Texas" });
+const place = (maps.data as MapsData).places?.[0];
+
+const page = await df.search("", {
+  engine: "google_maps_reviews",
+  dataId: place?.data_id,
+  sortBy: "newest",
+});
+const { reviews, next_page_token } = page.data as MapsReviewsData;
+```
+
+Each Maps request costs 10 credits. Options an engine does not use are ignored, `page` and `device` included, and a place with no reviews or photos is refunded. `createSearchJob(queries, { engine: "google_maps" })` runs one Maps search per query; reviews and photos have no job form.
 
 ## Webhooks
 
@@ -202,6 +220,8 @@ const id = await df.createJob(urls, {
 });
 const { secret } = await df.webhookSecret(); // verify deliveries with any Standard Webhooks library
 ```
+
+`scrape` takes no webhook. To get one page this way, send it as a one-URL job: `createJob([url], { webhook })`.
 
 To receive every job or crawl event, create an account endpoint. Its own secret is returned only on create and by `rotateWebhookEndpointSecret`, so store it:
 

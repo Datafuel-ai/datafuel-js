@@ -56,6 +56,19 @@ describe("errors", () => {
     expect((error as datafuel.APIError).code).toBe(code);
   });
 
+  it("surfaces an empty job as MISSING_TARGET", async () => {
+    const api = new Recorder(errorResponse(400, "MISSING_TARGET", "target field is required"));
+    const error = await client(api, { maxRetries: 0 })
+      .createJob([])
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(datafuel.APIError);
+    expect(error).not.toBeInstanceOf(datafuel.InvalidAttributes);
+    expect((error as datafuel.APIError).status).toBe(400);
+    expect((error as datafuel.APIError).code).toBe("MISSING_TARGET");
+    expect((api.body.attributes as Record<string, unknown>).urls).toEqual([]);
+  });
+
   it("does not call a create collision a finished job", async () => {
     const api = new Recorder(errorResponse(409, "TASK_ALREADY_EXISTS"));
     const error = await client(api)

@@ -255,7 +255,11 @@ export class DataFuel {
     return this.runTask(request, options);
   }
 
-  /** Run a Google search and return the results page, parsed to JSON by default. */
+  /**
+   * Run a Google search and return the results page, parsed to JSON by default.
+   * Pass `""` as the query to look up a Maps place, its reviews or its photos
+   * by id.
+   */
   async search(query: string, options: SearchOptions & CallOptions = {}): Promise<Result> {
     const request = core.buildSearch(query, options, core.key(options.idempotencyKey));
     return this.runTask(request, options);
@@ -398,9 +402,10 @@ export class DataFuel {
   // --- jobs --------------------------------------------------------------
 
   /**
-   * Queue a batch of known URLs and return the job id.
+   * Queue 1 to 10,000 known URLs and return the job id.
    *
    * Cheaper and more predictable than a crawl when you already have the URLs.
+   * A one-URL job with a `webhook` delivers a single page by webhook.
    * `sequential` runs them one after the other; the default runs them
    * concurrently, bounded by the account's concurrency limit.
    */
@@ -437,6 +442,8 @@ export class DataFuel {
   /**
    * Queue a batch of Google searches and return the job id. For
    * `google_shopping`, pass the product links in `urls` and `[]` as queries.
+   * `google_maps` runs one Maps search per query; reviews and photos have no
+   * job form.
    */
   async createSearchJob(
     queries: string[],
