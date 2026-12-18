@@ -24,7 +24,7 @@ import type {
 export const DEFAULT_BASE_URL = "https://scraping-api.datafuel.ai/api/v1";
 
 /** Kept in step with package.json by a test; see test/hardening.test.ts. */
-export const VERSION = "0.6.2";
+export const VERSION = "0.7.0";
 
 /** How long a synchronous call waits for a result before giving up. */
 export const DEFAULT_TIMEOUT_MS = 180_000;
@@ -381,8 +381,17 @@ export interface SearchOptions {
   /**
    * Default `google_search`. `google_shopping` reads one product page at `url`
    * and takes only `country`, `language`, `googleDomain` and `format`.
+   * `google_maps` finds places for the query, or one place by `dataId`,
+   * `placeId` or `ludocid`; `google_maps_reviews` and `google_maps_photos` take
+   * one of those ids. The Maps engines return one page for 10 credits and
+   * ignore `page`, `device` and the web search options.
    */
-  engine?: "google_search" | "google_shopping";
+  engine?:
+    | "google_search"
+    | "google_shopping"
+    | "google_maps"
+    | "google_maps_reviews"
+    | "google_maps_photos";
   /** `google_shopping`: a `/search` link with `ibp=oshop` and `prds`. Conflicts with a query. */
   url?: string;
   /** `google_shopping` search jobs only: the product links. Conflicts with queries. */
@@ -404,7 +413,7 @@ export interface SearchOptions {
    * page: 1` returns page 2 only. `page` is capped at `10 - start / 10`, which
    * also sets what is billed: `start: 50, page: 10` returns and bills 5 pages.
    * Pages from separate requests can repeat or miss results; for one consistent
-   * list use `page` alone.
+   * list use `page` alone. `google_maps` search: 0, 20, 40 … 100.
    */
   start?: number;
   /** e.g. "google.de". */
@@ -423,9 +432,50 @@ export interface SearchOptions {
   uds?: string;
   kgmid?: string;
   si?: string;
+  /** Google CID of a place, digits only. */
   ludocid?: string;
   lsig?: string;
   ibp?: string;
+  /**
+   * Maps engines: the place's data id, `0x…:0x…`, from a `google_maps`
+   * result. With an id `google_maps` looks up that place and ignores the
+   * query. When several ids are set, `dataId` wins, then `ludocid`, then
+   * `placeId`. A `google_maps` job ignores ids.
+   */
+  dataId?: string;
+  /**
+   * Maps engines: Google place id, e.g. `ChIJ…`. A digits-only value, such as
+   * the `place_id` of a `google_search` place, is a CID and is used as
+   * `ludocid`.
+   */
+  placeId?: string;
+  /** `google_maps` search: map zoom, 3 to 21. Default 15. */
+  zoom?: number;
+  /** `google_maps` search: 3.5, 4 or 4.5. */
+  minRating?: number;
+  /** `google_maps` search: wins over `openOnDay` and `openAtHour`. */
+  openState?: "open_now" | "open_24h";
+  /** `google_maps` search: open at any time that day, or at `openAtHour`. */
+  openOnDay?: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+  /** `google_maps` search: hour 0 to 23, local time, on `openOnDay`. */
+  openAtHour?: number;
+  /**
+   * `google_maps` search: Google's price bands, 1 or 10, 20 … 100, in the
+   * local currency of the searched area.
+   */
+  minPrice?: number;
+  /** `google_maps` search: 10, 20 … 100, above `minPrice`. Leave out for no upper bound. */
+  maxPrice?: number;
+  /** `google_maps_reviews`: default `most_relevant`. */
+  sortBy?: "most_relevant" | "newest" | "highest_rating" | "lowest_rating";
+  /** `google_maps_reviews`: only reviews on this topic, an `id` from `topics`. */
+  topicId?: string;
+  /** `google_maps_reviews`: reviews per page, 1 to 60. Default 10. */
+  num?: number;
+  /** `google_maps_photos`: a photo category id. Default all photos. */
+  categoryId?: string;
+  /** `google_maps_reviews` and `google_maps_photos`: from the previous page. */
+  nextPageToken?: string;
   /** Default desktop. Mobile results carry no `total_results`. */
   device?: "desktop" | "mobile";
   /** Also return Google's AI overview. Default false. */
@@ -449,7 +499,8 @@ export function searchAttributes(
   if (query.length > 0) attrs[queryField] = query;
   if (options.url) attrs.url = options.url;
   if (options.urls?.length) attrs.urls = [...options.urls];
-  if (Object.keys(attrs).length === 0) attrs[queryField] = query;
+  const place = options.dataId || options.placeId || options.ludocid;
+  if (Object.keys(attrs).length === 0 && !place) attrs[queryField] = query;
   const strings: [keyof SearchOptions, string][] = [
     ["engine", "engine"],
     ["country", "country"],
@@ -467,6 +518,14 @@ export function searchAttributes(
     ["ludocid", "ludocid"],
     ["lsig", "lsig"],
     ["ibp", "ibp"],
+    ["dataId", "data_id"],
+    ["placeId", "place_id"],
+    ["openState", "open_state"],
+    ["openOnDay", "open_on_day"],
+    ["sortBy", "sort_by"],
+    ["topicId", "topic_id"],
+    ["categoryId", "category_id"],
+    ["nextPageToken", "next_page_token"],
     ["device", "device"],
     ["proxyCountry", "proxy_country"],
     ["format", "result_format"],
@@ -474,9 +533,20 @@ export function searchAttributes(
   for (const [option, attribute] of strings) {
     if (options[option]) attrs[attribute] = options[option];
   }
-  if (options.page) attrs.page = options.page;
-  if (options.start) attrs.start = options.start;
-  if (options.radius) attrs.radius = options.radius;
+  const numbers: [keyof SearchOptions, string][] = [
+    ["page", "page"],
+    ["start", "start"],
+    ["radius", "radius"],
+    ["zoom", "zoom"],
+    ["minRating", "min_rating"],
+    ["minPrice", "min_price"],
+    ["maxPrice", "max_price"],
+    ["num", "num"],
+  ];
+  for (const [option, attribute] of numbers) {
+    if (options[option]) attrs[attribute] = options[option];
+  }
+  if (options.openAtHour !== undefined) attrs.open_at_hour = options.openAtHour;
   if (options.lat !== undefined) attrs.lat = options.lat;
   if (options.lon !== undefined) attrs.lon = options.lon;
   if (options.nfpr !== undefined) attrs.nfpr = options.nfpr;

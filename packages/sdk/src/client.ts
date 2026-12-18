@@ -255,7 +255,11 @@ export class DataFuel {
     return this.runTask(request, options);
   }
 
-  /** Run a Google search and return the results page, parsed to JSON by default. */
+  /**
+   * Run a Google search and return the results page, parsed to JSON by default.
+   * Pass `""` as the query to look up a Maps place, its reviews or its photos
+   * by id.
+   */
   async search(query: string, options: SearchOptions & CallOptions = {}): Promise<Result> {
     const request = core.buildSearch(query, options, core.key(options.idempotencyKey));
     return this.runTask(request, options);
@@ -438,6 +442,8 @@ export class DataFuel {
   /**
    * Queue a batch of Google searches and return the job id. For
    * `google_shopping`, pass the product links in `urls` and `[]` as queries.
+   * `google_maps` runs one Maps search per query; reviews and photos have no
+   * job form.
    */
   async createSearchJob(
     queries: string[],

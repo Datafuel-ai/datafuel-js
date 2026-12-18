@@ -307,6 +307,98 @@ export interface SearchData {
   [section: string]: unknown;
 }
 
+/** A place on Google Maps. Its ids work as `dataId`, `placeId` or `ludocid` on the Maps engines. */
+export interface MapsPlace {
+  title: string;
+  data_id: string;
+  ludocid?: string;
+  place_id?: string;
+  gps_coordinates: { latitude: number; longitude: number };
+  rating?: number;
+  /** Number of reviews. */
+  reviews?: number;
+  /** Hotels in a search only: the nightly price as shown, in the currency of `country`. */
+  price?: string;
+  type?: string;
+  types?: string[];
+  description?: string;
+  address?: string;
+  /** Two-letter country of the place, e.g. "US". */
+  country?: string;
+  /** Place lookups only. */
+  plus_code?: string;
+  open_state?: string;
+  /** One object per day, day name to opening span as shown. */
+  hours?: Record<string, string>[];
+  phone?: string;
+  website?: string;
+  /** Hotels only. */
+  amenities?: string[];
+  /** Reservation and online ordering links. */
+  booking_links?: { source: string; link: string }[];
+  /** `false`: Google says the place lacks it. A missing key: Google does not say. */
+  accessibility?: Record<string, boolean>;
+  thumbnail?: string;
+}
+
+/** `result.data` of a json `google_maps` search: `places` for a query, `place` for an id. */
+export interface MapsData {
+  /** Up to 20 per page. */
+  places?: MapsPlace[];
+  place?: MapsPlace;
+}
+
+/** One Google Maps review. */
+export interface MapsReview {
+  id?: string;
+  link?: string;
+  user: { name: string; link?: string; thumbnail?: string; reviews: number; photos: number };
+  rating: number;
+  /** Scores from 1 to 5 per aspect, e.g. `food`, `service`, `rooms`. */
+  ratings?: Record<string, number>;
+  /** The reviewer's other answers, e.g. `price_range`, `meal_type`. Keys vary by type of place. */
+  details?: Record<string, string[]>;
+  /** As shown, e.g. "2 weeks ago". */
+  date: string;
+  /** RFC 3339. */
+  iso_date?: string;
+  /** The reviewer's own text, not Google's translation. */
+  snippet?: string;
+  likes: number;
+  images?: string[];
+  /** mp4. */
+  videos?: string[];
+  /** The owner's reply. */
+  response?: { date?: string; snippet: string };
+}
+
+/** `result.data` of a json `google_maps_reviews` request. */
+export interface MapsReviewsData {
+  /** First page only. */
+  place_info?: { title?: string; address?: string; rating?: number; reviews?: number };
+  /** First page only. Pass an `id` as `topicId`. */
+  topics?: { keyword: string; mentions: number; id: string }[];
+  reviews: MapsReview[];
+  /** Absent on the last page. */
+  next_page_token?: string;
+}
+
+/** One Google Maps photo or video. */
+export interface MapsPhoto {
+  thumbnail: string;
+  /** Original size. */
+  image: string;
+  /** 360p mp4, videos only. */
+  video?: string;
+}
+
+/** `result.data` of a json `google_maps_photos` request, 20 per page. */
+export interface MapsPhotosData {
+  photos: MapsPhoto[];
+  /** Absent on the last page. */
+  next_page_token?: string;
+}
+
 /** One crawled page: where it was found, plus the scrape result. */
 export class CrawlPage extends Result {
   readonly url: string;

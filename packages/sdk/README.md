@@ -192,6 +192,24 @@ An answer's `data` is an object with the answer in `text` plus engine-specific f
 
 `df.searchProduct(url, { country: "us" })` reads one Google Shopping product page (`engine: "google_shopping"`): offers, rating, reviews, specifications, variants. `url` is a `/search` link with `ibp=oshop` and `prds`, e.g. from `product_grids`. For a batch, `createSearchJob([], { engine: "google_shopping", urls })`.
 
+`engine: "google_maps"` searches Google Maps: `data.places` holds up to 20 places, `start: 20` gives the next ones. Centre the search with `location` or `lat`/`lon` (otherwise it centres on the capital of `country`) and filter with `zoom`, `minRating`, `openState`, `openOnDay` + `openAtHour` and `minPrice` / `maxPrice`. An empty query with `dataId`, `placeId` or `ludocid` returns that one place in `data.place`. `google_maps_reviews` and `google_maps_photos` take one of those ids and return `reviews` (`sortBy`, `topicId`, `num`, or a query to search inside them) or `photos` (`categoryId`); pass `data.next_page_token` back as `nextPageToken` for the next page.
+
+```ts
+import type { MapsData, MapsReviewsData } from "@datafuel/sdk";
+
+const maps = await df.search("coffee", { engine: "google_maps", location: "Austin, Texas" });
+const place = (maps.data as MapsData).places?.[0];
+
+const page = await df.search("", {
+  engine: "google_maps_reviews",
+  dataId: place?.data_id,
+  sortBy: "newest",
+});
+const { reviews, next_page_token } = page.data as MapsReviewsData;
+```
+
+Each Maps request costs 10 credits. Options an engine does not use are ignored, `page` and `device` included, and a place with no reviews or photos is refunded. `createSearchJob(queries, { engine: "google_maps" })` runs one Maps search per query; reviews and photos have no job form.
+
 ## Webhooks
 
 Pass `webhook` to a job or crawl to get one signed `POST` when it finishes, with counts but no results:
