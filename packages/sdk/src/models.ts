@@ -1,6 +1,6 @@
 /** Request options and response shapes. */
 
-import { Blocked, DataFuelError, ResultExpired, TaskFailed } from "./errors.js";
+import { Blocked, DataFuelError, ResultExpired, ResultUnavailable, TaskFailed } from "./errors.js";
 
 /** State of a task, job or crawl. Unknown states are treated as not final. */
 export type Status =
@@ -136,7 +136,7 @@ export interface CallOptions {
 /** The raw `result` object of a task. */
 export interface Payload {
   data?: unknown;
-  status?: Status | "expired";
+  status?: Status | "expired" | "unavailable";
   error_detail?: string;
   status_code?: number;
 }
@@ -164,6 +164,15 @@ export class Result {
   readonly error: string | undefined;
   /** LLM engine the task asked for; `llm_scraping` tasks only. */
   readonly engine: string | undefined;
+  /**
+   * URL the task was asked to fetch; absent when it had none. With `query` and
+   * `prompt`, set on failed and pending job entries too, to match each to its input.
+   */
+  readonly url: string | undefined;
+  /** Query a `serp` task searched. */
+  readonly query: string | undefined;
+  /** Prompt an `llm_scraping` task sent. */
+  readonly prompt: string | undefined;
   /** The raw `result` object. Prefer `text`, `data` and `image`. */
   readonly payload: Payload | undefined;
   /** Everything the API sent, including fields this SDK does not know yet. */
@@ -182,6 +191,9 @@ export class Result {
     this.protection = str(raw.protection);
     this.error = str(raw.error);
     this.engine = str(raw.engine);
+    this.url = str(raw.url);
+    this.query = str(raw.query);
+    this.prompt = str(raw.prompt);
     this.payload =
       raw.result !== null && typeof raw.result === "object" ? (raw.result as Payload) : undefined;
   }
@@ -196,7 +208,7 @@ export class Result {
 
   /** Whether the task has not finished yet (job and crawl results list stubs). */
   get pending(): boolean {
-    return !this.expired && !isDone(this.state);
+    return !this.expired && !this.unavailable && !isDone(this.state);
   }
 
   /** The body passed its 30-day retention; job and crawl entries keep only metadata. */
@@ -204,9 +216,17 @@ export class Result {
     return this.payload?.status === "expired";
   }
 
-  /** Whether the task completed, the target was not blocked and the body is still stored. */
+  /**
+   * This job or crawl results page could not load the stored body; the entry
+   * keeps its metadata. Fetching the results page again gets the body.
+   */
+  get unavailable(): boolean {
+    return this.payload?.status === "unavailable";
+  }
+
+  /** Whether the task completed, the target was not blocked and the body is here. */
   get ok(): boolean {
-    return this.state === "completed" && !this.blocked && !this.expired;
+    return this.state === "completed" && !this.blocked && !this.expired && !this.unavailable;
   }
 
   /** The structured output: format json, extract, template, AI. */
@@ -233,6 +253,7 @@ export class Result {
   /** `data`, or throw when the task carried none. */
   requireData(): unknown {
     if (this.expired) throw expiredError(this);
+    if (this.unavailable) throw unavailableError(this);
     if (this.data === undefined || this.data === null) {
       throw new DataFuelError(`result has no data (status ${this.state})`);
     }
@@ -241,13 +262,15 @@ export class Result {
 
   /**
    * Throw TaskFailed, or Blocked, when this task failed (refunded either way),
-   * and ResultExpired when its result is past retention.
+   * ResultExpired when its result is past retention, and ResultUnavailable
+   * when this results page could not load it.
    */
   raiseForStatus(): void {
     if (this.state === "failed") {
       throw this.blocked ? new Blocked(this) : new TaskFailed(this);
     }
     if (this.expired) throw expiredError(this);
+    if (this.unavailable) throw unavailableError(this);
   }
 }
 
@@ -288,6 +311,8 @@ export interface OrganicResult {
   snippet?: string;
   highlighted?: string[];
   redirect?: string;
+  /** Result page the row was found on, from 1. */
+  page?: number;
 }
 
 /**
@@ -297,19 +322,125 @@ export interface OrganicResult {
 export interface SearchData {
   query: string;
   url: string;
-  /** Result pages returned, merged into `organic`. */
+  /** The requested `start`; absent when 0. */
+  start?: number;
+  /**
+   * Number of the last page returned: `start` / 10 plus the requested `page`
+   * when every page came back, lower when Google's results end earlier.
+   */
   page?: number;
   total_pages?: number;
-  /** Desktop only. */
+  /** Requested pages that did not come back, in order; absent when none. Not charged. */
+  missing_pages?: number[];
+  /**
+   * Why `missing_pages` are missing: `not_served` Google refused them, `blocked`
+   * it asked for a captcha, `timeout` the task ran out of time, `no_more_results`
+   * its results ended before them, `sign_in_required` it answered with its
+   * sign-in wall (from page 4).
+   */
+  missing_reason?: "not_served" | "blocked" | "timeout" | "no_more_results" | "sign_in_required";
+  /** Desktop, and iPads without `resolveUrl`. */
   total_results?: number;
   ai_overview?: AIOverview;
   organic?: OrganicResult[];
   [section: string]: unknown;
 }
 
+/** A place on Google Maps. Its ids work as `dataId`, `placeId` or `ludocid` on the Maps engines. */
+export interface MapsPlace {
+  title: string;
+  data_id: string;
+  ludocid?: string;
+  place_id?: string;
+  gps_coordinates: { latitude: number; longitude: number };
+  rating?: number;
+  /** Number of reviews. */
+  reviews?: number;
+  /** Hotels in a search only: the nightly price as shown, in the currency of `country`. */
+  price?: string;
+  type?: string;
+  types?: string[];
+  description?: string;
+  address?: string;
+  /** Two-letter country of the place, e.g. "US". */
+  country?: string;
+  /** Place lookups only. */
+  plus_code?: string;
+  open_state?: string;
+  /** One object per day, day name to opening span as shown. */
+  hours?: Record<string, string>[];
+  phone?: string;
+  website?: string;
+  /** Hotels only. */
+  amenities?: string[];
+  /** Reservation and online ordering links. */
+  booking_links?: { source: string; link: string }[];
+  /** `false`: Google says the place lacks it. A missing key: Google does not say. */
+  accessibility?: Record<string, boolean>;
+  thumbnail?: string;
+}
+
+/** `result.data` of a json `google_maps` search: `places` for a query, `place` for an id. */
+export interface MapsData {
+  /** Up to 20 per page. */
+  places?: MapsPlace[];
+  place?: MapsPlace;
+}
+
+/** One Google Maps review. */
+export interface MapsReview {
+  id?: string;
+  link?: string;
+  user: { name: string; link?: string; thumbnail?: string; reviews: number; photos: number };
+  rating: number;
+  /** Scores from 1 to 5 per aspect, e.g. `food`, `service`, `rooms`. */
+  ratings?: Record<string, number>;
+  /** The reviewer's other answers, e.g. `price_range`, `meal_type`. Keys vary by type of place. */
+  details?: Record<string, string[]>;
+  /** As shown, e.g. "2 weeks ago". */
+  date: string;
+  /** RFC 3339. */
+  iso_date?: string;
+  /** The reviewer's own text, not Google's translation. */
+  snippet?: string;
+  likes: number;
+  images?: string[];
+  /** mp4. */
+  videos?: string[];
+  /** The owner's reply. */
+  response?: { date?: string; snippet: string };
+}
+
+/** `result.data` of a json `google_maps_reviews` request. */
+export interface MapsReviewsData {
+  /** First page only. */
+  place_info?: { title?: string; address?: string; rating?: number; reviews?: number };
+  /** First page only. Pass an `id` as `topicId`. */
+  topics?: { keyword: string; mentions: number; id: string }[];
+  reviews: MapsReview[];
+  /** Absent on the last page. */
+  next_page_token?: string;
+}
+
+/** One Google Maps photo or video. */
+export interface MapsPhoto {
+  thumbnail: string;
+  /** Original size. */
+  image: string;
+  /** 360p mp4, videos only. */
+  video?: string;
+}
+
+/** `result.data` of a json `google_maps_photos` request, 20 per page. */
+export interface MapsPhotosData {
+  photos: MapsPhoto[];
+  /** Absent on the last page. */
+  next_page_token?: string;
+}
+
 /** One crawled page: where it was found, plus the scrape result. */
 export class CrawlPage extends Result {
-  readonly url: string;
+  override readonly url: string;
   readonly depth: number;
   readonly taskId: string | undefined;
 
@@ -803,6 +934,10 @@ export interface WebhookDeliveriesPage {
 
 function expiredError(result: Result): ResultExpired {
   return new ResultExpired(410, "RESULT_EXPIRED", result.payload?.error_detail || "result expired");
+}
+
+function unavailableError(result: Result): ResultUnavailable {
+  return new ResultUnavailable(result.payload?.error_detail || "result unavailable");
 }
 
 function str(value: unknown): string | undefined {

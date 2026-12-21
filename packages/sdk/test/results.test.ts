@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as datafuel from "../src/index.js";
-import { isDone, Result } from "../src/models.js";
+import { CrawlPage, isDone, Result } from "../src/models.js";
 import { client, completed, Recorder } from "./helpers.js";
 
 describe("Result", () => {
@@ -32,6 +32,42 @@ describe("Result", () => {
     expect(stub.pending).toBe(true);
     expect(stub.ok).toBe(false);
     expect(() => stub.requireData()).toThrow(datafuel.DataFuelError);
+  });
+
+  it("does not call an unavailable job or crawl entry ok", () => {
+    const result = { status: "unavailable", error_detail: "the stored result could not be loaded" };
+    const entries = [
+      new Result({ id: "t1", status: "completed", status_code: 200, credits_used: 1, result }),
+      new CrawlPage({
+        url: "https://a.test/",
+        depth: 1,
+        status: "completed",
+        credits_used: 1,
+        result,
+      }),
+    ];
+    for (const entry of entries) {
+      expect(entry.unavailable).toBe(true);
+      expect(entry.expired).toBe(false);
+      expect(entry.ok).toBe(false);
+      expect(entry.pending).toBe(false);
+      for (const guard of [() => entry.raiseForStatus(), () => entry.requireData()]) {
+        let thrown: unknown;
+        try {
+          guard();
+        } catch (error) {
+          thrown = error;
+        }
+        expect(thrown).toBeInstanceOf(datafuel.ResultUnavailable);
+        expect(thrown).not.toBeInstanceOf(datafuel.APIError);
+        expect((thrown as Error).message).toBe("the stored result could not be loaded");
+      }
+    }
+  });
+
+  it("names an unavailable entry without a detail", () => {
+    const entry = new Result({ status: "completed", result: { status: "unavailable" } });
+    expect(() => entry.raiseForStatus()).toThrow(/^result unavailable$/);
   });
 
   it.each([

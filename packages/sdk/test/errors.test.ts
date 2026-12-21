@@ -29,11 +29,13 @@ describe("errors", () => {
 
   it.each([
     [401, "UNAUTHORIZED", datafuel.Unauthorized],
+    [401, "INVALID_API_KEY", datafuel.Unauthorized],
     [402, "INSUFFICIENT_CREDITS", datafuel.InsufficientCredits],
     [400, "INVALID_ATTRIBUTES", datafuel.InvalidAttributes],
     [403, "FORBIDDEN", datafuel.Forbidden],
     [404, "JOB_NOT_FOUND", datafuel.NotFound],
     [404, "CRAWL_NOT_FOUND", datafuel.NotFound],
+    [404, "USER_NOT_FOUND", datafuel.NotFound],
     [409, "JOB_NOT_CANCELLABLE", datafuel.JobNotCancellable],
     [409, "TASK_ALREADY_EXISTS", datafuel.AlreadyExists],
     [409, "JOB_ALREADY_EXISTS", datafuel.AlreadyExists],
@@ -54,6 +56,19 @@ describe("errors", () => {
     expect(error).toBeInstanceOf(expected);
     expect((error as datafuel.APIError).status).toBe(status);
     expect((error as datafuel.APIError).code).toBe(code);
+  });
+
+  it("surfaces an empty job as MISSING_TARGET", async () => {
+    const api = new Recorder(errorResponse(400, "MISSING_TARGET", "target field is required"));
+    const error = await client(api, { maxRetries: 0 })
+      .createJob([])
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(datafuel.APIError);
+    expect(error).not.toBeInstanceOf(datafuel.InvalidAttributes);
+    expect((error as datafuel.APIError).status).toBe(400);
+    expect((error as datafuel.APIError).code).toBe("MISSING_TARGET");
+    expect((api.body.attributes as Record<string, unknown>).urls).toEqual([]);
   });
 
   it("does not call a create collision a finished job", async () => {

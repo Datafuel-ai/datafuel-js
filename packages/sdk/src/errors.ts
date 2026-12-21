@@ -27,14 +27,17 @@ export class TransportError extends DataFuelError {}
 /** The `code` of an API error. The API may add codes; unknown ones pass through. */
 export type ErrorCode =
   | "UNAUTHORIZED"
+  | "INVALID_API_KEY"
   | "FORBIDDEN"
   | "INSUFFICIENT_CREDITS"
+  /** @deprecated The API does not return it: a 429 carries `CONCURRENCY_LIMIT_REACHED`. */
   | "RATE_LIMIT_EXCEEDED"
   | "CONCURRENCY_LIMIT_REACHED"
   | "INVALID_REQUEST_BODY"
   | "INVALID_ATTRIBUTES"
   | "MISSING_TARGET"
   | "UNSUPPORTED_TASK_TYPE"
+  /** @deprecated The API no longer returns it: a job takes 1 to 10,000 targets. */
   | "JOB_REQUIRES_MULTIPLE_TARGETS"
   | "JOB_TOO_MANY_TARGETS"
   | "RESULT_EXPIRED"
@@ -55,6 +58,7 @@ export type ErrorCode =
   | "TASK_NOT_FOUND"
   | "JOB_NOT_FOUND"
   | "CRAWL_NOT_FOUND"
+  | "USER_NOT_FOUND"
   | "JOB_NOT_CANCELLABLE"
   | "TASK_ALREADY_EXISTS"
   | "JOB_ALREADY_EXISTS"
@@ -73,6 +77,7 @@ export type ErrorCode =
   | "ENGINE_UNAVAILABLE"
   | "SERVICE_UNAVAILABLE"
   | "API_KEY_RESET_FAILED"
+  /** @deprecated The API does not return it: a slow task answers 202 `TASK_STILL_PROCESSING`. */
   | "TASK_RESULT_TIMEOUT"
   | "INTERNAL_ERROR"
   | (string & {});
@@ -152,6 +157,12 @@ export class TaskFailed extends DataFuelError {
  * Refunded. Retry with `jsRendering: true` or a Premium proxy.
  */
 export class Blocked extends TaskFailed {}
+
+/**
+ * A job or crawl results page could not load this entry's stored body. The
+ * entry keeps its metadata; fetch the results page again to get the body.
+ */
+export class ResultUnavailable extends DataFuelError {}
 
 /**
  * A wait ran out of time. The work keeps running and billing server-side.

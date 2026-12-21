@@ -54,6 +54,29 @@ describe("jobs", () => {
     expect(() => results.tasks[1]!.raiseForStatus()).toThrow(datafuel.TaskFailed);
   });
 
+  it("matches each entry to its input", async () => {
+    const api = new Router({
+      "GET /job/*/results": [
+        {
+          tasks_count: 3,
+          tasks_complete: 1,
+          tasks_failed: 1,
+          tasks_result: [
+            completed("<html>a</html>", { url: "https://a.test/" }),
+            { id: "t2", status: "failed", credits_used: 0, query: "best crm" },
+            { id: "t3", status: "pending", credits_used: 0, prompt: "best crm?" },
+          ],
+        },
+      ],
+    });
+    const page = await client(api).jobResultsPage("job-1");
+    expect(page.tasks.map((task) => [task.url, task.query, task.prompt])).toEqual([
+      ["https://a.test/", undefined, undefined],
+      [undefined, "best crm", undefined],
+      [undefined, undefined, "best crm?"],
+    ]);
+  });
+
   it("keeps the id when the wait times out", async () => {
     const api = new Router({
       "POST /job": [{ id: "job-1" }],
@@ -170,6 +193,17 @@ describe("search", () => {
     expect(res.data).toEqual({ organic_results: [] });
   });
 
+  it("sends device tablet with its os on searches and search jobs", async () => {
+    const api = new Recorder({ id: "job-s" });
+    const id = await client(api).createSearchJob(["a"], { device: "tablet", os: "ios" });
+    expect(id).toBe("job-s");
+    expect(api.body.attributes).toEqual({ queries: ["a"], device: "tablet", os: "ios" });
+
+    const search = new Recorder(completed({ organic: [] }));
+    await client(search).search("q", { device: "tablet", os: "android" });
+    expect(search.body.attributes).toEqual({ query: "q", device: "tablet", os: "android" });
+  });
+
   it("runs a search job over queries", async () => {
     const api = new Router({
       "POST /job": [{ id: "job-s" }],
@@ -218,10 +252,156 @@ describe("search pages and ai overview", () => {
     expect(res.creditsUsed).toBe(30);
   });
 
+  it("reads the pages Google did not serve", async () => {
+    const data: datafuel.SearchData = {
+      query: "best crm",
+      url: "https://www.google.com/search?q=best+crm&start=10",
+      start: 10,
+      page: 3,
+      missing_pages: [4],
+      missing_reason: "sign_in_required",
+      organic: [
+        { position: 11, title: "Eleventh", page: 2 },
+        { position: 21, title: "Twenty-first", page: 3 },
+      ],
+    };
+    const api = new Router({ "POST /task": [completed(data, { credits_used: 20 })] });
+    const res = await client(api).search("best crm", { start: 10, page: 3 });
+    expect(api.body).toEqual({
+      type: "serp",
+      attributes: { query: "best crm", start: 10, page: 3 },
+    });
+    const parsed = res.data as datafuel.SearchData;
+    expect(parsed.missing_pages).toEqual([4]);
+    expect(parsed.missing_reason).toBe("sign_in_required");
+    expect(parsed.organic?.map((row) => row.page)).toEqual([2, 3]);
+  });
+
   it("leaves ai_overview out unless asked", async () => {
     const api = new Router({ "POST /task": [completed({ query: "q", url: "u" })] });
     await client(api).search("q", { aiOverview: false });
     expect(api.body).toEqual({ type: "serp", attributes: { query: "q" } });
+  });
+});
+
+describe("google maps", () => {
+  const dataId = "0x89c2597777397641:0x4387a82ee10d3e3b";
+
+  it("sends the search filters, a midnight open_at_hour included, and reads places", async () => {
+    const data: datafuel.MapsData = {
+      places: [
+        {
+          title: "Cafe",
+          data_id: dataId,
+          gps_coordinates: { latitude: 30.27, longitude: -97.74 },
+          rating: 4.6,
+          booking_links: [{ source: "opentable.com", link: "https://o.test" }],
+          accessibility: { wheelchair_accessible_entrance: true },
+        },
+      ],
+    };
+    const api = new Router({ "POST /task": [completed(data, { credits_used: 10 })] });
+    const res = await client(api).search("coffee", {
+      engine: "google_maps",
+      location: "Austin, Texas",
+      zoom: 14,
+      start: 20,
+      minRating: 4.5,
+      openOnDay: "monday",
+      openAtHour: 0,
+      minPrice: 10,
+      maxPrice: 30,
+    });
+    expect(api.body).toEqual({
+      type: "serp",
+      attributes: {
+        query: "coffee",
+        engine: "google_maps",
+        location: "Austin, Texas",
+        zoom: 14,
+        start: 20,
+        min_rating: 4.5,
+        open_on_day: "monday",
+        open_at_hour: 0,
+        min_price: 10,
+        max_price: 30,
+      },
+    });
+    const parsed = res.data as datafuel.MapsData;
+    expect(parsed.places?.[0]?.data_id).toBe(dataId);
+    expect(parsed.places?.[0]?.booking_links?.[0]?.source).toBe("opentable.com");
+  });
+
+  it("pages reviews by place id without a query field", async () => {
+    const data: datafuel.MapsReviewsData = {
+      reviews: [
+        {
+          user: { name: "Ann", reviews: 3, photos: 0 },
+          rating: 5,
+          ratings: { food: 5 },
+          details: { meal_type: ["Dinner"] },
+          date: "2 weeks ago",
+          likes: 1,
+        },
+      ],
+      next_page_token: "p2",
+    };
+    const api = new Router({ "POST /task": [completed(data)] });
+    const res = await client(api).search("", {
+      engine: "google_maps_reviews",
+      dataId,
+      sortBy: "newest",
+      topicId: "t1",
+      num: 20,
+      nextPageToken: "p1",
+    });
+    expect(api.body).toEqual({
+      type: "serp",
+      attributes: {
+        engine: "google_maps_reviews",
+        data_id: dataId,
+        sort_by: "newest",
+        topic_id: "t1",
+        num: 20,
+        next_page_token: "p1",
+      },
+    });
+    const parsed = res.data as datafuel.MapsReviewsData;
+    expect(parsed.reviews[0]?.details?.meal_type).toEqual(["Dinner"]);
+    expect(parsed.next_page_token).toBe("p2");
+  });
+
+  it("sends place_id, ludocid and category_id for photos", async () => {
+    const data: datafuel.MapsPhotosData = {
+      photos: [{ thumbnail: "https://t.test", image: "https://i.test", video: "https://v.test" }],
+    };
+    const api = new Router({ "POST /task": [completed(data)] });
+    const res = await client(api).search("", {
+      engine: "google_maps_photos",
+      placeId: "ChIJ1234567890",
+      ludocid: "4865468126347181627",
+      categoryId: "CgIgAQ",
+    });
+    expect(api.body).toEqual({
+      type: "serp",
+      attributes: {
+        engine: "google_maps_photos",
+        place_id: "ChIJ1234567890",
+        ludocid: "4865468126347181627",
+        category_id: "CgIgAQ",
+      },
+    });
+    expect((res.data as datafuel.MapsPhotosData).photos[0]?.video).toBe("https://v.test");
+  });
+
+  it("runs a maps search job over queries", async () => {
+    const api = new Recorder({ id: "j1" });
+    await client(api).createSearchJob(["coffee", "tea"], { engine: "google_maps", zoom: 12 });
+    expect(api.body.attributes).toEqual({
+      queries: ["coffee", "tea"],
+      engine: "google_maps",
+      zoom: 12,
+    });
   });
 });
 
