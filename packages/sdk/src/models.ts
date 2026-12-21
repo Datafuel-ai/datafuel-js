@@ -1,6 +1,6 @@
 /** Request options and response shapes. */
 
-import { Blocked, DataFuelError, ResultExpired, TaskFailed } from "./errors.js";
+import { Blocked, DataFuelError, ResultExpired, ResultUnavailable, TaskFailed } from "./errors.js";
 
 /** State of a task, job or crawl. Unknown states are treated as not final. */
 export type Status =
@@ -136,7 +136,7 @@ export interface CallOptions {
 /** The raw `result` object of a task. */
 export interface Payload {
   data?: unknown;
-  status?: Status | "expired";
+  status?: Status | "expired" | "unavailable";
   error_detail?: string;
   status_code?: number;
 }
@@ -196,7 +196,7 @@ export class Result {
 
   /** Whether the task has not finished yet (job and crawl results list stubs). */
   get pending(): boolean {
-    return !this.expired && !isDone(this.state);
+    return !this.expired && !this.unavailable && !isDone(this.state);
   }
 
   /** The body passed its 30-day retention; job and crawl entries keep only metadata. */
@@ -204,9 +204,17 @@ export class Result {
     return this.payload?.status === "expired";
   }
 
-  /** Whether the task completed, the target was not blocked and the body is still stored. */
+  /**
+   * This job or crawl results page could not load the stored body; the entry
+   * keeps its metadata. Fetching the results page again gets the body.
+   */
+  get unavailable(): boolean {
+    return this.payload?.status === "unavailable";
+  }
+
+  /** Whether the task completed, the target was not blocked and the body is here. */
   get ok(): boolean {
-    return this.state === "completed" && !this.blocked && !this.expired;
+    return this.state === "completed" && !this.blocked && !this.expired && !this.unavailable;
   }
 
   /** The structured output: format json, extract, template, AI. */
@@ -233,6 +241,7 @@ export class Result {
   /** `data`, or throw when the task carried none. */
   requireData(): unknown {
     if (this.expired) throw expiredError(this);
+    if (this.unavailable) throw unavailableError(this);
     if (this.data === undefined || this.data === null) {
       throw new DataFuelError(`result has no data (status ${this.state})`);
     }
@@ -241,13 +250,15 @@ export class Result {
 
   /**
    * Throw TaskFailed, or Blocked, when this task failed (refunded either way),
-   * and ResultExpired when its result is past retention.
+   * ResultExpired when its result is past retention, and ResultUnavailable
+   * when this results page could not load it.
    */
   raiseForStatus(): void {
     if (this.state === "failed") {
       throw this.blocked ? new Blocked(this) : new TaskFailed(this);
     }
     if (this.expired) throw expiredError(this);
+    if (this.unavailable) throw unavailableError(this);
   }
 }
 
@@ -895,6 +906,10 @@ export interface WebhookDeliveriesPage {
 
 function expiredError(result: Result): ResultExpired {
   return new ResultExpired(410, "RESULT_EXPIRED", result.payload?.error_detail || "result expired");
+}
+
+function unavailableError(result: Result): ResultUnavailable {
+  return new ResultUnavailable(result.payload?.error_detail || "result unavailable");
 }
 
 function str(value: unknown): string | undefined {

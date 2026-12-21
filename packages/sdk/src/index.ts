@@ -48,6 +48,7 @@ export {
   NotFound,
   RateLimited,
   ResultExpired,
+  ResultUnavailable,
   TaskFailed,
   TransportError,
   Unauthorized,

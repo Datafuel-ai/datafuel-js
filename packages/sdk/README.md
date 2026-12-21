@@ -128,10 +128,12 @@ const id = await df.startCrawl("https://example.com/docs", {
 const status = await df.waitCrawl(id); // status.stop_reason: max_pages, max_depth_exhausted, ...
 
 for await (const page of df.crawlPages(id)) {
-  if (page.pending || !page.ok) continue; // still running, failed (refunded), or expired
+  if (page.pending || !page.ok) continue; // still running, failed (refunded), expired or unavailable
   console.log(page.url, page.depth, page.text.length);
 }
 ```
+
+A page that is not `ok` keeps its metadata. `page.expired` means its body passed the 30-day retention. `page.unavailable` means this results page could not load its body: fetch the results page again (`crawlResults` with the same cursor) and it comes back.
 
 `df.crawl(url, options)` does all three in one call:
 
@@ -158,7 +160,7 @@ for (const task of results.tasks) {
 
 `sequential: true` runs the URLs one after the other; the default runs them concurrently, bounded by your account's concurrency limit. `runAskJob(prompts, { engine })` and `runSearchJob(queries)` do the same for a batch of prompts or Google searches. A job takes 1 to 10,000 targets; an empty list throws `APIError` with code `MISSING_TARGET`.
 
-`runJob` and `jobResults` return every task, fetching as many result pages as it takes. For a large job, read it a page at a time with `jobResultsPage(id, { cursor, limit })` (default 50, max 100) and pass `nextCursor` back until it is absent.
+`runJob` and `jobResults` return every task, fetching as many result pages as it takes. For a large job, read it a page at a time with `jobResultsPage(id, { cursor, limit })` (default 50, max 100) and pass `nextCursor` back until it is absent. As with crawls, `task.expired` means the body passed its 30-day retention and `task.unavailable` means that results page could not load the body; fetch the results page again to get it.
 
 ## Ask and search
 
@@ -303,6 +305,7 @@ try {
 - `ModuleUnavailable`, `EngineUnavailable`: an operator switched a task type or LLM engine off, e.g. during a provider outage. The reason is in the message, nothing is charged, and the SDK does not retry. `df.capabilities()` lists what is on.
 - `Unavailable` (503 `SERVICE_UNAVAILABLE`): a dependency is down for a moment. Unlike the two above, the SDK retries it.
 - `TaskFailed`, and `Blocked` when the target refused: the API accepted the task but the page could not be scraped. The error carries `.result`, so the envelope is still readable. Failed tasks are refunded.
+- `ResultUnavailable`: from `raiseForStatus()` or `requireData()` on a job or crawl entry whose body its results page could not load (`task.unavailable`). Fetch the results page again.
 - `WaitTimeout`: a wait ran out of time. `.id` picks the work back up.
 
 Tasks inside a job or a crawl never throw on their own — check `task.ok`, or call `task.raiseForStatus()`.

@@ -155,6 +155,12 @@ export class TaskFailed extends DataFuelError {
 export class Blocked extends TaskFailed {}
 
 /**
+ * A job or crawl results page could not load this entry's stored body. The
+ * entry keeps its metadata; fetch the results page again to get the body.
+ */
+export class ResultUnavailable extends DataFuelError {}
+
+/**
  * A wait ran out of time. The work keeps running and billing server-side.
  *
  * `id` picks it back up (`waitCrawl`, `jobResults`, or a re-send under the same

@@ -479,8 +479,9 @@ export class DataFuel {
    * as it takes. For large jobs prefer {@link jobResultsPage}, which does not
    * hold every result in memory.
    *
-   * A job completes even when some of its tasks failed or expired: check
-   * `task.ok` or call `task.raiseForStatus()` per task.
+   * A job completes even when some of its tasks failed or expired, and a task
+   * whose body could not be loaded comes back `unavailable`: check `task.ok`
+   * or call `task.raiseForStatus()` per task.
    */
   async jobResults(jobId: string, options: CallOptions = {}): Promise<JobResults> {
     const tasks: Result[] = [];
