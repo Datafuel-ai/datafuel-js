@@ -29,11 +29,13 @@ describe("errors", () => {
 
   it.each([
     [401, "UNAUTHORIZED", datafuel.Unauthorized],
+    [401, "INVALID_API_KEY", datafuel.Unauthorized],
     [402, "INSUFFICIENT_CREDITS", datafuel.InsufficientCredits],
     [400, "INVALID_ATTRIBUTES", datafuel.InvalidAttributes],
     [403, "FORBIDDEN", datafuel.Forbidden],
     [404, "JOB_NOT_FOUND", datafuel.NotFound],
     [404, "CRAWL_NOT_FOUND", datafuel.NotFound],
+    [404, "USER_NOT_FOUND", datafuel.NotFound],
     [409, "JOB_NOT_CANCELLABLE", datafuel.JobNotCancellable],
     [409, "TASK_ALREADY_EXISTS", datafuel.AlreadyExists],
     [409, "JOB_ALREADY_EXISTS", datafuel.AlreadyExists],

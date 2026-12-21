@@ -54,6 +54,29 @@ describe("jobs", () => {
     expect(() => results.tasks[1]!.raiseForStatus()).toThrow(datafuel.TaskFailed);
   });
 
+  it("matches each entry to its input", async () => {
+    const api = new Router({
+      "GET /job/*/results": [
+        {
+          tasks_count: 3,
+          tasks_complete: 1,
+          tasks_failed: 1,
+          tasks_result: [
+            completed("<html>a</html>", { url: "https://a.test/" }),
+            { id: "t2", status: "failed", credits_used: 0, query: "best crm" },
+            { id: "t3", status: "pending", credits_used: 0, prompt: "best crm?" },
+          ],
+        },
+      ],
+    });
+    const page = await client(api).jobResultsPage("job-1");
+    expect(page.tasks.map((task) => [task.url, task.query, task.prompt])).toEqual([
+      ["https://a.test/", undefined, undefined],
+      [undefined, "best crm", undefined],
+      [undefined, undefined, "best crm?"],
+    ]);
+  });
+
   it("keeps the id when the wait times out", async () => {
     const api = new Router({
       "POST /job": [{ id: "job-1" }],
@@ -227,6 +250,31 @@ describe("search pages and ai overview", () => {
     expect(parsed.organic?.[0]?.position).toBe(11);
     expect(parsed.ai_overview?.products?.[0]?.title).toBe("Acme CRM");
     expect(res.creditsUsed).toBe(30);
+  });
+
+  it("reads the pages Google did not serve", async () => {
+    const data: datafuel.SearchData = {
+      query: "best crm",
+      url: "https://www.google.com/search?q=best+crm&start=10",
+      start: 10,
+      page: 3,
+      missing_pages: [4],
+      missing_reason: "sign_in_required",
+      organic: [
+        { position: 11, title: "Eleventh", page: 2 },
+        { position: 21, title: "Twenty-first", page: 3 },
+      ],
+    };
+    const api = new Router({ "POST /task": [completed(data, { credits_used: 20 })] });
+    const res = await client(api).search("best crm", { start: 10, page: 3 });
+    expect(api.body).toEqual({
+      type: "serp",
+      attributes: { query: "best crm", start: 10, page: 3 },
+    });
+    const parsed = res.data as datafuel.SearchData;
+    expect(parsed.missing_pages).toEqual([4]);
+    expect(parsed.missing_reason).toBe("sign_in_required");
+    expect(parsed.organic?.map((row) => row.page)).toEqual([2, 3]);
   });
 
   it("leaves ai_overview out unless asked", async () => {

@@ -27,8 +27,10 @@ export class TransportError extends DataFuelError {}
 /** The `code` of an API error. The API may add codes; unknown ones pass through. */
 export type ErrorCode =
   | "UNAUTHORIZED"
+  | "INVALID_API_KEY"
   | "FORBIDDEN"
   | "INSUFFICIENT_CREDITS"
+  /** @deprecated The API does not return it: a 429 carries `CONCURRENCY_LIMIT_REACHED`. */
   | "RATE_LIMIT_EXCEEDED"
   | "CONCURRENCY_LIMIT_REACHED"
   | "INVALID_REQUEST_BODY"
@@ -56,6 +58,7 @@ export type ErrorCode =
   | "TASK_NOT_FOUND"
   | "JOB_NOT_FOUND"
   | "CRAWL_NOT_FOUND"
+  | "USER_NOT_FOUND"
   | "JOB_NOT_CANCELLABLE"
   | "TASK_ALREADY_EXISTS"
   | "JOB_ALREADY_EXISTS"
@@ -74,6 +77,7 @@ export type ErrorCode =
   | "ENGINE_UNAVAILABLE"
   | "SERVICE_UNAVAILABLE"
   | "API_KEY_RESET_FAILED"
+  /** @deprecated The API does not return it: a slow task answers 202 `TASK_STILL_PROCESSING`. */
   | "TASK_RESULT_TIMEOUT"
   | "INTERNAL_ERROR"
   | (string & {});

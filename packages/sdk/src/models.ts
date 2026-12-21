@@ -164,6 +164,15 @@ export class Result {
   readonly error: string | undefined;
   /** LLM engine the task asked for; `llm_scraping` tasks only. */
   readonly engine: string | undefined;
+  /**
+   * URL the task was asked to fetch; absent when it had none. With `query` and
+   * `prompt`, set on failed and pending job entries too, to match each to its input.
+   */
+  readonly url: string | undefined;
+  /** Query a `serp` task searched. */
+  readonly query: string | undefined;
+  /** Prompt an `llm_scraping` task sent. */
+  readonly prompt: string | undefined;
   /** The raw `result` object. Prefer `text`, `data` and `image`. */
   readonly payload: Payload | undefined;
   /** Everything the API sent, including fields this SDK does not know yet. */
@@ -182,6 +191,9 @@ export class Result {
     this.protection = str(raw.protection);
     this.error = str(raw.error);
     this.engine = str(raw.engine);
+    this.url = str(raw.url);
+    this.query = str(raw.query);
+    this.prompt = str(raw.prompt);
     this.payload =
       raw.result !== null && typeof raw.result === "object" ? (raw.result as Payload) : undefined;
   }
@@ -299,6 +311,8 @@ export interface OrganicResult {
   snippet?: string;
   highlighted?: string[];
   redirect?: string;
+  /** Result page the row was found on, from 1. */
+  page?: number;
 }
 
 /**
@@ -308,9 +322,23 @@ export interface OrganicResult {
 export interface SearchData {
   query: string;
   url: string;
-  /** Result pages returned, merged into `organic`. */
+  /** The requested `start`; absent when 0. */
+  start?: number;
+  /**
+   * Number of the last page returned: `start` / 10 plus the requested `page`
+   * when every page came back, lower when Google's results end earlier.
+   */
   page?: number;
   total_pages?: number;
+  /** Requested pages that did not come back, in order; absent when none. Not charged. */
+  missing_pages?: number[];
+  /**
+   * Why `missing_pages` are missing: `not_served` Google refused them, `blocked`
+   * it asked for a captcha, `timeout` the task ran out of time, `no_more_results`
+   * its results ended before them, `sign_in_required` it answered with its
+   * sign-in wall (from page 4).
+   */
+  missing_reason?: "not_served" | "blocked" | "timeout" | "no_more_results" | "sign_in_required";
   /** Desktop, and iPads without `resolveUrl`. */
   total_results?: number;
   ai_overview?: AIOverview;
@@ -412,7 +440,7 @@ export interface MapsPhotosData {
 
 /** One crawled page: where it was found, plus the scrape result. */
 export class CrawlPage extends Result {
-  readonly url: string;
+  override readonly url: string;
   readonly depth: number;
   readonly taskId: string | undefined;
 
