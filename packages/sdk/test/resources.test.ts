@@ -298,6 +298,12 @@ describe("google maps", () => {
           booking_links: [{ source: "opentable.com", link: "https://o.test" }],
           accessibility: { wheelchair_accessible_entrance: true },
         },
+        {
+          title: "Hotel",
+          data_id: "0x1:0x2",
+          gps_coordinates: { latitude: 30.26, longitude: -97.75 },
+          price: { value: 87, currency: "$", raw: "$87" },
+        },
       ],
     };
     const api = new Router({ "POST /task": [completed(data, { credits_used: 10 })] });
@@ -330,6 +336,8 @@ describe("google maps", () => {
     const parsed = res.data as datafuel.MapsData;
     expect(parsed.places?.[0]?.data_id).toBe(dataId);
     expect(parsed.places?.[0]?.booking_links?.[0]?.source).toBe("opentable.com");
+    expect(parsed.places?.[0]?.price).toBeUndefined();
+    expect(parsed.places?.[1]?.price?.value).toBe(87);
   });
 
   it("pages reviews by place id without a query field", async () => {

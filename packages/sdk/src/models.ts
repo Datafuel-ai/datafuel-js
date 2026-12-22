@@ -346,6 +346,15 @@ export interface SearchData {
   [section: string]: unknown;
 }
 
+/** An amount as Google shows it. */
+export interface Price {
+  value: number;
+  /** Symbol or code as shown, e.g. "$". */
+  currency?: string;
+  /** e.g. "$87" */
+  raw: string;
+}
+
 /** A place on Google Maps. Its ids work as `dataId`, `placeId` or `ludocid` on the Maps engines. */
 export interface MapsPlace {
   title: string;
@@ -356,8 +365,11 @@ export interface MapsPlace {
   rating?: number;
   /** Number of reviews. */
   reviews?: number;
-  /** Hotels in a search only: the nightly price as shown, in the currency of `country`. */
-  price?: string;
+  /**
+   * Hotels in a search only: the nightly price, in the currency of `country`.
+   * Results stored up to 2026-12-22 can hold the `raw` string instead.
+   */
+  price?: Price;
   type?: string;
   types?: string[];
   description?: string;

@@ -97,6 +97,7 @@ export type {
   MapsReviewsData,
   OrganicResult,
   Payload,
+  Price,
   Profile,
   ProtectionCheck,
   Proxy,
